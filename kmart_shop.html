@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>K-Mart Shop</title>
+<style>
+:root{--blue:#1456c0;--blue2:#0d3f96;--ink:#172033;--muted:#667085;--bg:#f3f6fb;--line:#e3e8f0;--white:#fff;--green:#138a52;--red:#c0392b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,Arial,sans-serif}
+header{background:linear-gradient(120deg,#164fb1,#2879df);color:#fff;padding:22px max(20px,calc((100% - 1180px)/2));display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.brand{font-weight:900;font-size:27px;letter-spacing:-.8px}.brand span{background:#fff;color:var(--blue);border-radius:7px;padding:3px 7px;margin-right:7px}
+header p{margin:5px 0 0;color:#e5efff;font-size:13px}
+main{max-width:1180px;margin:25px auto;padding:0 18px}
+button,input,select,textarea{font:inherit}button{border:0;border-radius:9px;padding:11px 15px;background:var(--blue);color:white;font-weight:700;cursor:pointer}button:hover{background:var(--blue2)}button.secondary{background:#eaf1fc;color:#174b9e}button.danger{background:#b93636}button.light{background:white;color:var(--blue)}button:disabled{opacity:.45;cursor:not-allowed}
+.hidden{display:none!important}.muted{color:var(--muted)}.small{font-size:12px}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.between{justify-content:space-between}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0}.tabs button{background:#e7edf7;color:#34435d}.tabs button.active{background:var(--blue);color:white}
+.panel,.card,.login{background:white;border:1px solid var(--line);border-radius:15px;padding:18px;box-shadow:0 5px 18px #1720330a}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:15px}
+h1{font-size:26px;margin:0 0 8px}h2{font-size:19px;margin:0 0 14px}h3{font-size:16px;margin:0 0 8px}
+label{display:block;font-size:13px;font-weight:700;margin:11px 0 5px}
+input,select,textarea{width:100%;border:1px solid #d6deea;border-radius:9px;padding:11px;background:#fff;color:var(--ink)}
+input[type=file]{padding:8px}textarea{min-height:70px;resize:vertical}
+.field{margin-bottom:10px}.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
+.stat{font-size:25px;font-weight:900;margin-top:5px}.stat-label{font-size:12px;color:var(--muted)}
+.product-img{width:100%;height:175px;object-fit:contain;background:#f7f9fc;border-radius:10px;margin-bottom:10px}
+.product-card{display:flex;flex-direction:column}.product-card .grow{flex:1}
+.pill{display:inline-block;padding:4px 8px;border-radius:30px;background:#eaf1fc;color:#174b9e;font-size:11px;font-weight:800}
+.notice{padding:12px 14px;border-radius:10px;background:#fff7df;color:#725400;font-size:13px;line-height:1.5;margin:14px 0}
+.success{background:#e8f7ef;color:#17683f}.error{background:#fff0ef;color:#a52e25}
+hr{border:0;border-top:1px solid var(--line);margin:18px 0}
+.login-wrap{min-height:60vh;display:grid;place-items:center}.login{width:min(100%,430px);padding:28px}.login h1{color:var(--blue)}
+.cartline{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{text-align:left;padding:10px;border-bottom:1px solid var(--line)}th{color:var(--muted)}
+footer{text-align:center;padding:30px;color:#7b8494;font-size:12px}
+.preview{max-width:230px;max-height:180px;object-fit:contain;background:#f6f8fb;border-radius:10px}
+.empty{text-align:center;padding:35px;color:var(--muted)}
+@media(max-width:600px){header{padding:18px}.brand{font-size:23px}main{margin:16px auto}.panel{padding:14px}}
+</style>
+</head>
+<body>
+<header>
+ <div><div class="brand"><span>K</span>K-Mart Shop</div><p>Your neighborhood shop, online.</p></div>
+ <div class="row"><button class="light" onclick="goHome()">Home</button><button class="light" onclick="logout()">Log out</button></div>
+</header>
+<main id="app"></main>
+<footer>K-Mart Shop · Demo store only · No real money or payments</footer>
+<script>
+const STORE_KEY='kmart_shop_demo_v1';
+const defaults={
+ products:[],
+ customers:[{id:'c1',name:'Demo Customer',username:'demo',pin:'1234',balance:100}],
+ orders:[],transactions:[]
+};
+let db=loadDB(), role=null, managerTab='overview', customerTab='shop', activeCustomer=null, cart=[], stagedImage=null, stagedFile=null;
+function loadDB(){try{return JSON.parse(localStorage.getItem(STORE_KEY))||structuredClone(defaults)}catch(e){return JSON.parse(JSON.stringify(defaults))}}
+function saveDB(){localStorage.setItem(STORE_KEY,JSON.stringify(db))}
+function money(n){return '$'+Number(n||0).toFixed(2)}
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function goHome(){role=null;activeCustomer=null;cart=[];render()}
+function logout(){goHome()}
+function render(){
+ const app=document.getElementById('app');
+ if(!role){app.innerHTML=`<div class="login-wrap"><section class="login"><h1>Welcome to K-Mart Shop</h1><p class="muted">Choose where you want to sign in.</p><div class="grid"><button onclick="showLogin('manager')">Store Manager</button><button class="secondary" onclick="showLogin('customer')">Customer Store</button></div><div class="notice">This is a local demo. Data stays in this browser and is not shared with other devices.</div></section></div>`;return}
+ if(role==='manager')renderManager(app);else renderCustomer(app);
+}
+function showLogin(which){
+ const app=document.getElementById('app');
+ const isManager=which==='manager';
+ app.innerHTML=`<div class="login-wrap"><section class="login"><button class="secondary" onclick="goHome()">← Back</button><h1>${isManager?'Manager sign in':'Customer store sign in'}</h1><p class="muted">${isManager?'Enter the manager access code.':'Enter the customer store access code.'}</p><label>Access code</label><input id="access" type="password" inputmode="numeric" placeholder="Enter code"><button style="width:100%;margin-top:14px" onclick="checkPortal('${which}')">Continue</button><p id="loginError" class="small error hidden">That code is not correct.</p>${!isManager?'<p class="small muted">After entering the store, choose your customer account and enter your personal PIN.</p>':''}</section></div>`;
+}
+function checkPortal(which){
+ const val=document.getElementById('access').value;
+ if((which==='manager'&&val==='1814')||(which==='customer'&&val==='1913')){
+  role=which;managerTab='overview';customerTab='shop';render();
+ }else document.getElementById('loginError').classList.remove('hidden');
+}
+function managerNav(){return `<div class="tabs">${[['overview','Overview'],['products','Products'],['customers','Customers'],['money','Money & transactions'],['orders','Orders']].map(([k,v])=>`<button class="${managerTab===k?'active':''}" onclick="managerTab='${k}';render()">${v}</button>`).join('')}</div>`}
+function renderManager(app){
+ let content='';
+ if(managerTab==='overview')content=managerOverview();
+ if(managerTab==='products')content=managerProducts();
+ if(managerTab==='customers')content=managerCustomers();
+ if(managerTab==='money')content=managerMoney();
+ if(managerTab==='orders')content=managerOrders();
+ app.innerHTML=`<div class="row between"><div><h1>Manager dashboard</h1><p class="muted">Manage your shop, products and customer accounts.</p></div><span class="pill">MANAGER</span></div>${managerNav()}${content}`;
+}
+function managerOverview(){
+ const sales=db.orders.reduce((s,o)=>s+o.total,0), balances=db.customers.reduce((s,c)=>s+c.balance,0);
+ return `<div class="grid"><div class="card"><div class="stat-label">Products listed</div><div class="stat">${db.products.length}</div></div><div class="card"><div class="stat-label">Customer accounts</div><div class="stat">${db.customers.length}</div></div><div class="card"><div class="stat-label">Total customer balances</div><div class="stat">${money(balances)}</div></div><div class="card"><div class="stat-label">Demo store orders</div><div class="stat">${db.orders.length}</div></div></div><div class="panel" style="margin-top:16px"><h2>Quick actions</h2><div class="row"><button onclick="managerTab='products';render()">＋ Add a product</button><button class="secondary" onclick="managerTab='customers';render()">＋ Add a customer</button><button class="secondary" onclick="managerTab='money';render()">Adjust customer money</button></div><div class="notice">All balances are pretend store credits. No bank accounts or real payments are connected.</div></div>`;
+}
+function managerProducts(){
+ return `<div class="panel"><h2>Add a product</h2><div class="form-grid"><div><label>Product name</label><input id="pName" placeholder="Example: Mystery Box"></div><div><label>Price ($)</label><input id="pPrice" type="number" min="0" step=".01" placeholder="5.00"></div><div><label>Category</label><input id="pCategory" placeholder="Toys, games, etc."></div></div><label>Description</label><textarea id="pDesc" placeholder="Describe the item"></textarea><label>Product photo</label><input id="pPhoto" type="file" accept="image/*" onchange="previewProduct(event)"><div class="row" style="margin:12px 0"><img id="photoPreview" class="preview hidden" alt="Product preview"><button id="removeBgBtn" class="secondary" onclick="removeBackground()" disabled>Remove background</button><span id="photoStatus" class="small muted">Choose a photo first.</span></div><button onclick="addProduct()">Publish product to customer store</button><div class="notice">Background removal uses an online AI library and needs an internet connection. If it fails, your original photo can still be published.</div></div><h2 style="margin-top:22px">Your products (${db.products.length})</h2><div class="grid">${db.products.map(p=>`<div class="card product-card">${p.image?`<img class="product-img" src="${p.image}" alt="${esc(p.name)}">`:'<div class="product-img"></div>'}<div class="grow"><h3>${esc(p.name)}</h3><b>${money(p.price)}</b><p class="muted small">${esc(p.category||'Uncategorized')}</p><p class="small">${esc(p.description||'')}</p></div><button class="danger" onclick="deleteProduct('${p.id}')">Delete product</button></div>`).join('')||'<div class="empty">No products yet. Add your first product above.</div>'}</div>`;
+}
+function previewProduct(e){
+ const f=e.target.files[0];if(!f)return;stagedFile=f;
+ const reader=new FileReader();reader.onload=ev=>{stagedImage=ev.target.result;const img=document.getElementById('photoPreview');img.src=stagedImage;img.classList.remove('hidden');document.getElementById('removeBgBtn').disabled=false;document.getElementById('photoStatus').textContent='Photo ready.'};reader.readAsDataURL(f);
+}
+async function removeBackground(){
+ if(!stagedFile)return;
+ const btn=document.getElementById('removeBgBtn'),status=document.getElementById('photoStatus');
+ btn.disabled=true;status.textContent='Removing background… this may take a moment.';
+ try{
+  const mod=await import('https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.5.5/+esm');
+  const result=await mod.removeBackground(stagedFile);
+  stagedImage=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(result)});
+  document.getElementById('photoPreview').src=stagedImage;
+  status.textContent='Background removed! Transparent product image ready.';
+ }catch(err){status.textContent='Could not remove background. Check internet and try again, or publish the original photo.'}
+ btn.disabled=false;
+}
+function addProduct(){
+ const name=document.getElementById('pName').value.trim(),price=Number(document.getElementById('pPrice').value);
+ if(!name||!Number.isFinite(price)||price<0){alert('Enter a product name and a valid price.');return}
+ db.products.unshift({id:'p'+Date.now(),name,price,category:document.getElementById('pCategory').value.trim(),description:document.getElementById('pDesc').value.trim(),image:stagedImage||''});
+ saveDB();stagedImage=null;stagedFile=null;render();
+}
+function deleteProduct(id){if(!confirm('Delete this product from the store?'))return;db.products=db.products.filter(p=>p.id!==id);saveDB();render()}
+function managerCustomers(){
+ return `<div class="panel"><h2>Create customer account</h2><div class="form-grid"><div><label>Customer name</label><input id="cName" placeholder="Full name"></div><div><label>Username</label><input id="cUser" placeholder="Unique username"></div><div><label>Customer PIN</label><input id="cPin" type="password" inputmode="numeric" placeholder="4 digit PIN"></div><div><label>Starting balance ($)</label><input id="cBalance" type="number" min="0" step=".01" value="0"></div></div><button onclick="addCustomer()">Create account</button></div><h2 style="margin-top:22px">Customer accounts</h2><div class="panel"><table><thead><tr><th>Name</th><th>Username</th><th>Balance</th><th>Action</th></tr></thead><tbody>${db.customers.map(c=>`<tr><td>${esc(c.name)}</td><td>${esc(c.username)}</td><td>${money(c.balance)}</td><td><button class="danger" onclick="deleteCustomer('${c.id}')">Delete</button></td></tr>`).join('')||'<tr><td colspan="4">No customers yet.</td></tr>'}</tbody></table></div>`;
+}
+function addCustomer(){
+ const name=document.getElementById('cName').value.trim(),username=document.getElementById('cUser').value.trim(),pin=document.getElementById('cPin').value,balance=Number(document.getElementById('cBalance').value||0);
+ if(!name||!username||!pin||!Number.isFinite(balance)||balance<0){alert('Complete all fields with a valid starting balance.');return}
+ if(db.customers.some(c=>c.username.toLowerCase()===username.toLowerCase())){alert('That username already exists.');return}
+ db.customers.push({id:'c'+Date.now(),name,username,pin,balance});saveDB();render();
+}
+function deleteCustomer(id){if(!confirm('Delete this customer account? Their purchase history will remain in orders.'))return;db.customers=db.customers.filter(c=>c.id!==id);saveDB();render()}
+function managerMoney(){
+ return `<div class="panel"><h2>Add or remove customer store credit</h2><div class="form-grid"><div><label>Customer</label><select id="moneyCustomer">${db.customers.map(c=>`<option value="${c.id}">${esc(c.name)} (${money(c.balance)})</option>`).join('')}</select></div><div><label>Action</label><select id="moneyAction"><option value="add">Add money</option><option value="remove">Remove money</option></select></div><div><label>Amount ($)</label><input id="moneyAmount" type="number" min=".01" step=".01" placeholder="10.00"></div><div><label>Note</label><input id="moneyNote" placeholder="Reason / note"></div></div><button onclick="adjustMoney()">Save balance change</button></div><div class="panel" style="margin-top:16px"><h2>Recent transactions</h2>${transactionTable()}</div>`;
+}
+function adjustMoney(){
+ const c=db.customers.find(x=>x.id===document.getElementById('moneyCustomer').value),amount=Number(document.getElementById('moneyAmount').value),action=document.getElementById('moneyAction').value;
+ if(!c||!Number.isFinite(amount)||amount<=0){alert('Choose a customer and enter an amount above zero.');return}
+ if(action==='remove'&&c.balance<amount){alert('That customer does not have enough store credit.');return}
+ c.balance+=action==='add'?amount:-amount;db.transactions.unshift({id:'t'+Date.now(),customer:c.name,kind:action==='add'?'Credit added':'Credit removed',amount:action==='add'?amount:-amount,note:document.getElementById('moneyNote').value,date:new Date().toLocaleString()});saveDB();render();
+}
+function transactionTable(){return db.transactions.length?`<table><thead><tr><th>Date</th><th>Customer</th><th>Action</th><th>Amount</th><th>Note</th></tr></thead><tbody>${db.transactions.map(t=>`<tr><td>${esc(t.date)}</td><td>${esc(t.customer)}</td><td>${esc(t.kind)}</td><td>${money(t.amount)}</td><td>${esc(t.note)}</td></tr>`).join('')}</tbody></table>`:'<p class="muted">No transactions yet.</p>'}
+function managerOrders(){return `<div class="panel"><h2>Customer orders</h2>${db.orders.length?`<table><thead><tr><th>Order</th><th>Customer</th><th>Items</th><th>Total</th><th>Date</th></tr></thead><tbody>${db.orders.map(o=>`<tr><td>${esc(o.id)}</td><td>${esc(o.customer)}</td><td>${o.items.map(i=>esc(i.name)+' × '+i.qty).join(', ')}</td><td>${money(o.total)}</td><td>${esc(o.date)}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">No orders yet.</div>'}</div>`}
+function renderCustomer(app){
+ if(!activeCustomer){
+  app.innerHTML=`<div class="row between"><div><h1>Customer store</h1><p class="muted">Choose your account to continue.</p></div><span class="pill">CUSTOMER</span></div><div class="login-wrap"><section class="login"><h2>Customer sign in</h2><label>Username</label><input id="custUsername" placeholder="Your username"><label>Personal PIN</label><input id="custPin" type="password" inputmode="numeric" placeholder="Your PIN"><button style="width:100%;margin-top:14px" onclick="customerLogin()">Sign in</button><p id="custError" class="small error hidden">Username or PIN is incorrect.</p><p class="small muted">Ask the store manager to create your account.</p></section></div>`;return;
+ }
+ let content=customerTab==='shop'?customerShop():customerTab==='orders'?customerHistory():customerAccount();
+ app.innerHTML=`<div class="row between"><div><h1>Hello, ${esc(activeCustomer.name)}!</h1><p class="muted">Your store credit: <b>${money(activeCustomer.balance)}</b></p></div><button class="secondary" onclick="activeCustomer=null;cart=[];render()">Switch account</button></div><div class="tabs"><button class="${customerTab==='shop'?'active':''}" onclick="customerTab='shop';render()">Shop</button><button class="${customerTab==='orders'?'active':''}" onclick="customerTab='orders';render()">My orders</button><button class="${customerTab==='account'?'active':''}" onclick="customerTab='account';render()">My account</button><button onclick="showCart()">Cart (${cart.reduce((s,x)=>s+x.qty,0)})</button></div>${content}`;
+}
+function customerLogin(){
+ const u=document.getElementById('custUsername').value.trim(),p=document.getElementById('custPin').value;
+ const c=db.customers.find(x=>x.username.toLowerCase()===u.toLowerCase()&&x.pin===p);
+ if(!c){document.getElementById('custError').classList.remove('hidden');return}
+ activeCustomer=c;customerTab='shop';render();
+}
+function customerShop(){return `<div class="row between"><h2>Available products</h2><span class="muted small">${db.products.length} items</span></div><div class="grid">${db.products.map(p=>`<div class="card product-card">${p.image?`<img class="product-img" src="${p.image}" alt="${esc(p.name)}">`:'<div class="product-img"></div>'}<div class="grow"><h3>${esc(p.name)}</h3><b>${money(p.price)}</b><p class="muted small">${esc(p.category||'')}</p><p class="small">${esc(p.description||'')}</p></div><button onclick="addToCart('${p.id}')">Add to cart</button></div>`).join('')||'<div class="empty">The store is empty right now. Check back later!</div>'}</div>`}
+function addToCart(id){const p=db.products.find(x=>x.id===id);if(!p)return;const item=cart.find(x=>x.id===id);if(item)item.qty++;else cart.push({id:p.id,name:p.name,price:p.price,qty:1});render()}
+function showCart(){
+ const app=document.getElementById('app'),total=cart.reduce((s,x)=>s+x.price*x.qty,0);
+ app.innerHTML=`<button class="secondary" onclick="render()">← Back to store</button><h1 style="margin-top:18px">Your shopping cart</h1><div class="panel">${cart.map(i=>`<div class="cartline"><div><b>${esc(i.name)}</b><div class="small muted">${money(i.price)} each</div></div><div class="row"><button class="secondary" onclick="changeQty('${i.id}',-1)">−</button><b>${i.qty}</b><button class="secondary" onclick="changeQty('${i.id}',1)">＋</button><b>${money(i.price*i.qty)}</b></div></div>`).join('')||'<p class="muted">Your cart is empty.</p>'}<hr><div class="row between"><b>Total</b><b>${money(total)}</b></div><p class="muted small">Available store credit: ${money(activeCustomer.balance)}</p><button style="width:100%;margin-top:12px" ${!cart.length||total>activeCustomer.balance?'disabled':''} onclick="checkout()">Continue to demo checkout</button>${total>activeCustomer.balance?'<p class="small error">Not enough store credit for this order.</p>':''}</div>`;
+}
+function changeQty(id,d){const i=cart.find(x=>x.id===id);if(!i)return;i.qty+=d;if(i.qty<=0)cart=cart.filter(x=>x.id!==id);showCart()}
+function checkout(){
+ const total=cart.reduce((s,x)=>s+x.price*x.qty,0);if(!cart.length||total>activeCustomer.balance)return;
+ const c=db.customers.find(x=>x.id===activeCustomer.id);if(!c||c.balance<total)return;
+ document.getElementById('app').innerHTML=`<div class="login-wrap"><section class="login"><h1> Pay style checkout</h1><p class="muted">Demo payment screen</p><div class="panel"><p>Pay to <b>K-Mart Shop</b></p><h1>${money(total)}</h1><p class="small muted">Payment method: Demo store credit</p><p class="small muted">No card details are collected.</p></div><button style="width:100%;margin-top:14px" onclick="completeOrder()">Confirm demo purchase</button><button class="secondary" style="width:100%;margin-top:8px" onclick="showCart()">Cancel</button></section></div>`;
+}
+function completeOrder(){
+ const total=cart.reduce((s,x)=>s+x.price*x.qty,0),c=db.customers.find(x=>x.id===activeCustomer.id);
+ if(!c||c.balance<total){alert('Insufficient store credit.');render();return}
+ c.balance-=total;const order={id:'KM-'+Date.now().toString().slice(-7),customer:c.name,customerId:c.id,items:cart.map(x=>({...x})),total,date:new Date().toLocaleString()};
+ db.orders.unshift(order);db.transactions.unshift({id:'t'+Date.now(),customer:c.name,kind:'Purchase',amount:-total,note:'Order '+order.id,date:order.date});cart=[];saveDB();activeCustomer=c;customerTab='orders';render();
+}
+function customerHistory(){const orders=db.orders.filter(o=>o.customerId===activeCustomer.id);return `<h2>My order history</h2><div class="panel">${orders.map(o=>`<div class="cartline"><div><b>${esc(o.id)}</b><div class="small muted">${esc(o.date)}</div><div class="small">${o.items.map(i=>esc(i.name)+' × '+i.qty).join(', ')}</div></div><b>${money(o.total)}</b></div>`).join('')||'<p class="muted">You have not placed any orders yet.</p>'}</div>`}
+function customerAccount(){return `<div class="panel"><h2>My account</h2><p><b>Name:</b> ${esc(activeCustomer.name)}</p><p><b>Username:</b> ${esc(activeCustomer.username)}</p><p><b>Available store credit:</b> ${money(activeCustomer.balance)}</p><p class="small muted">For account changes, contact the store manager.</p></div>`}
+render();
+</script>
+</body>
+</html>
